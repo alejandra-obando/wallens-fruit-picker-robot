@@ -9,6 +9,19 @@ contra una marca en el suelo. Criterio: menos de 3 cm y menos de 2°, 5 corridas
 
 Otra: `prueba-freno.py` (comprueba el freno con un obstáculo a menos de 30 cm).
 
+## Avances calibrados (2026-11-30)
+
+A 0,12 m/s, los avances de 1 y 2 m usan consignas de 0,960 y 1,925 m
+respectivamente, antes de aplicar el anticipo de frenado. El avance de 2 m
+incluye un sesgo de rumbo de 0,14° a la derecha. En la pasada final, la cinta
+marcó 2,00 m hacia adelante y 1 cm a la izquierda. El EKF reportó 1,942 m
+hacia adelante y 0,5 cm a la derecha. La pasada corregida de 1 m quedó sobre
+la marca según la medición en el suelo.
+
+Usa `recta1m` o `recta2m` para medir un avance individual. Las consignas
+calibradas también se aplican a los tramos hacia adelante de esas distancias
+en las demás rutas. El ajuste se aplica al controlador de rutas de prueba.
+
 ## Resultados (2026-11-01)
 
 | Prueba | Resultado según el EKF | Medida real |

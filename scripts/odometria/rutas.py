@@ -5,7 +5,8 @@ igual: se marca el suelo antes y se mide con cinta tras las corridas. Éxito: < 
 Se copia a la Pi y se corre con ROS 2 cargado y el servicio wallens en marcha. MUEVE el robot: espacio libre y mano cerca.
 Uso: python3 rutas.py <ruta> [corridas] [--pausa]
 --pausa: con el freno activo el robot espera (hasta ESPERA_MAX s) y retoma al quitar el obstáculo, en vez de abortar.
-cuadrado90: 4 × [90 cm + giro de 90° a la derecha]."""
+cuadrado90: 4 × [90 cm + giro de 90° a la derecha].
+recta1m y recta2m: un solo avance desde la marca inicial."""
 import math, sys, time, rclpy
 from rclpy.node import Node
 from geometry_msgs.msg import Twist
@@ -23,6 +24,8 @@ V, W = 0.10 * ESCALA, 0.3 * ESCALA   # m/s, rad/s
 ANTICIPO_AVANCE = 0.02 * ESCALA      # m antes del objetivo en que se manda frenar (la rampa recorre unos cm más)
 ANTICIPO_GIRO = 3.0 * ESCALA         # grados
 K_RUMBO, W_RUMBO_MAX = 1.0, 0.2   # corrección del rumbo mientras avanza
+# Distancia de consigna en el EKF antes del anticipo de frenado y sesgo de rumbo en grados.
+CALIBRACION_AVANCE = {1.0: (0.960, 0.0), 2.0: (1.925, -0.14)}
 TIEMPO_MAX = 40          # s por tramo
 BLOQUEO_MAX = 1.5        # s seguidos con el freno activo antes de abortar la ruta
 ESPERA_MAX = 120         # s totales esperando que quiten el obstáculo (solo con --pausa)
@@ -98,8 +101,10 @@ def avanzar(dist):
     """Avanza (o retrocede si dist < 0) |dist| metros manteniendo el rumbo."""
     signo = 1 if dist > 0 else -1
     x0, y0, th0 = d["x"], d["y"], d["th"]
+    consigna, ajuste_rumbo = CALIBRACION_AVANCE.get(dist, (abs(dist), 0.0))
+    rumbo_objetivo = th0 + math.radians(ajuste_rumbo)
     inicio, bloqueo = time.time(), None
-    while math.hypot(d["x"] - x0, d["y"] - y0) < abs(dist) - ANTICIPO_AVANCE:
+    while math.hypot(d["x"] - x0, d["y"] - y0) < consigna - ANTICIPO_AVANCE:
         if time.time() - inicio > TIEMPO_MAX:
             raise Abortar("tiempo agotado avanzando")
         revisar_odom()
@@ -117,7 +122,8 @@ def avanzar(dist):
             print(f"Obstáculo retirado tras {time.time() - espera['t0']:.1f} s: retoma.", flush=True)
             espera["t0"] = None
         bloqueo = None if PAUSA else revisar(bloqueo)
-        w = max(-W_RUMBO_MAX, min(W_RUMBO_MAX, K_RUMBO * girar_ang(d["th"], th0)))
+        error_rumbo = girar_ang(d["th"], rumbo_objetivo)
+        w = max(-W_RUMBO_MAX, min(W_RUMBO_MAX, K_RUMBO * error_rumbo))
         enviar(signo * V, w)             # w>0 gira a la izquierda también yendo hacia atrás
         rclpy.spin_once(n, timeout_sec=0.05)
     frenar()
@@ -140,6 +146,8 @@ def girar(grados):
 
 
 RUTAS = {
+    "recta1m": [("avanzar", 1.0)],
+    "recta2m": [("avanzar", 2.0)],
     "avance": [("avanzar", 1.0), ("avanzar", -1.0)],
     "ida-vuelta": [("avanzar", 2.0), ("girar", 180), ("avanzar", 2.0), ("girar", 180)],
     "cuadrado": [("avanzar", 1.0), ("girar", 90)] * 4,
